@@ -41,6 +41,8 @@ h2{font-size:25px;margin:36px 0 12px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .filters select{max-width:320px}
 .loginbox{max-width:440px;margin:0 auto}
+.famrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.famname b{display:block;font-family:"Young Serif",Georgia,serif;font-weight:400;font-size:26px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--plum);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 </style>
@@ -69,7 +71,7 @@ h2{font-size:25px;margin:36px 0 12px}
 const { rpc, esc, store, hydrateMedia, feedHTML } = RMTH;
 const main = document.getElementById('main');
 const appUrl = location.href.replace(/[^/]*([?#].*)?$/, '');
-let key = new URLSearchParams(location.search).get('k') || store.get('rmth-admin'), A = null, sel = null, form = null, who = 'all';
+let key = new URLSearchParams(location.search).get('k') || store.get('rmth-admin'), master = store.get('rmth-master'), fams = null, A = null, sel = null, form = null, who = 'all', famOpen = false;
 const WORDS = ['ROSE','SOLEIL','MER','LUNE','PLUME','ETOILE','OLIVE','CERISE','FORET','JARDIN','NUAGE','PERLE','TILLEUL','MIMOSA','LILAS','CIGALE','COQUELICOT','MOUETTE'];
 const genCode = () => WORDS[Math.floor(Math.random() * WORDS.length)] + String(Math.floor(10 + Math.random() * 90));
 if (location.search) history.replaceState(null, '', location.pathname);
@@ -83,7 +85,10 @@ async function load(silent) {
   try {
     const r = await rpc('rmth_admin', { p_key: key });
     if (!r) { store.del('rmth-admin'); if (!silent) { const m = document.getElementById('lmsg'); m.className = 'msg err'; m.textContent = 'Clé incorrecte.'; } return; }
-    store.set('rmth-admin', key); A = r; render();
+    store.set('rmth-admin', key); A = r;
+    if (!master) { try { if (await rpc('rmth_master_families', { p_master: key })) { master = key; store.set('rmth-master', key); } } catch (e) {} }
+    if (master) { try { fams = await rpc('rmth_master_families', { p_master: master }); } catch (e) { fams = null; } }
+    render();
   } catch (e) { const m = document.getElementById('lmsg'); if (m) { m.className = 'msg err'; m.textContent = e.message; } }
 }
 const M = () => A.tree.members;
@@ -112,7 +117,8 @@ function render() {
   const n = A.people.reduce((s, p) => s + p.answered, 0);
   document.getElementById('fsub').textContent = `${M().length} personne${M().length > 1 ? 's' : ''} dans l'arbre · ${n} réponse${n > 1 ? 's' : ''}`;
   main.innerHTML = `
-  <section class="card lift" id="formCard">${formHTML()}</section>
+  <section class="card lift famcard">${famHTML()}</section>
+  <section class="card" id="formCard" style="margin-top:18px">${formHTML()}</section>
   <h2>L'arbre de la famille</h2>
   <p class="hint">Touche une personne pour la modifier ou copier son invitation. Une personne sans code (un ancêtre, un bébé) reste dans l'arbre et les autres reçoivent des questions sur elle.</p>
   <div class="tree">${treeHTML()}</div>
@@ -124,6 +130,51 @@ function render() {
   bind(); renderFeed();
 }
 
+function famHTML() {
+  const f = A.tree.family;
+  return `<div class="famrow">
+    <div class="famname"><span class="sub" style="margin:0">Famille</span><b>${esc(f.name)}</b></div>
+    <div class="acts" style="margin:0">
+      <button class="btn small ghost" id="famEdit">${famOpen ? 'Fermer' : 'Renommer'}</button>
+      ${fams && fams.length > 1 ? `<select id="famSwitch" aria-label="Changer de famille" style="width:auto;min-height:40px;padding:6px 12px;font-size:15px">${fams.map(x => `<option value="${esc(x.key)}" ${x.key === key ? 'selected' : ''}>${esc(x.name)} (${x.members})</option>`).join('')}</select>` : ''}
+      ${master ? '<button class="btn small" id="famNew">+ Nouvelle famille</button>' : ''}
+    </div></div>
+    ${famOpen ? `<div class="form" style="margin-top:16px">
+      <div class="w2"><label class="f" for="famName">Nom de la famille</label><input type="text" id="famName" maxlength="80" value="${esc(f.name)}"></div>
+      <div><label class="f" for="famOrg">Organisateur (affiché aux membres)</label><input type="text" id="famOrg" maxlength="60" value="${esc(f.organizer)}"></div>
+      <div><button class="btn full" id="famSave">Enregistrer</button></div></div>` : ''}
+    <div id="famNewBox"></div>
+    <p class="msg" id="famMsg"></p>`;
+}
+function bindFam() {
+  document.getElementById('famEdit').onclick = () => { famOpen = !famOpen; render(); };
+  document.getElementById('famSave')?.addEventListener('click', async () => {
+    const m = document.getElementById('famMsg');
+    try {
+      A = await rpc('rmth_admin_update_family', { p_key: key, p_name: document.getElementById('famName').value, p_organizer: document.getElementById('famOrg').value });
+      if (master) fams = await rpc('rmth_master_families', { p_master: master });
+      famOpen = false; render(); toast('Famille renommée');
+    } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
+  });
+  document.getElementById('famSwitch')?.addEventListener('change', e => { key = e.target.value; sel = null; form = null; who = 'all'; famOpen = false; load(true); });
+  document.getElementById('famNew')?.addEventListener('click', () => {
+    const box = document.getElementById('famNewBox');
+    box.innerHTML = `<div class="form" style="margin-top:16px">
+      <div class="w2"><label class="f" for="nfName">Nom de la nouvelle famille</label><input type="text" id="nfName" maxlength="80" placeholder="Ex. Famille Martin"></div>
+      <div><label class="f" for="nfOrg">Organisateur</label><input type="text" id="nfOrg" maxlength="60" value="${esc(A.tree.family.organizer)}"></div>
+      <div><button class="btn full" id="nfGo">Créer</button></div></div>`;
+    document.getElementById('nfName').focus();
+    document.getElementById('nfGo').onclick = async () => {
+      const m = document.getElementById('famMsg');
+      try {
+        const before = new Set((fams || []).map(x => x.id));
+        fams = await rpc('rmth_master_create_family', { p_master: master, p_name: document.getElementById('nfName').value, p_organizer: document.getElementById('nfOrg').value });
+        const created = fams.find(x => !before.has(x.id));
+        if (created) { key = created.key; sel = null; form = null; who = 'all'; await load(true); toast('Famille créée : ajoute la première personne'); }
+      } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
+    };
+  });
+}
 function treeHTML() {
   if (!M().length) return '<p class="empty">L\'arbre est vide. Commence par les plus anciens (grands-parents), puis leurs enfants, puis les petits-enfants.</p>';
   const G = generations(), max = Math.max(...Object.values(G));
@@ -203,10 +254,11 @@ function rebindForm() {
   document.getElementById('cpLink')?.addEventListener('click', () => copy(`${appUrl}?code=${i.code.toUpperCase()}`, 'Lien'));
 }
 function bind() {
+  bindFam();
   rebindForm();
   main.querySelectorAll('.pc').forEach(b => b.onclick = () => { sel = b.dataset.id; form = null; render(); document.getElementById('formCard').scrollIntoView({ behavior: 'smooth' }); });
   document.getElementById('who').onchange = e => { who = e.target.value; renderFeed(); };
-  document.getElementById('logout').onclick = () => { store.del('rmth-admin'); location.reload(); };
+  document.getElementById('logout').onclick = () => { store.del('rmth-admin'); store.del('rmth-master'); location.reload(); };
 }
 function renderFeed() {
   const list = A.feed.filter(a => (a.text || a.media.length) && (who === 'all' || a.person_id === who || a.about_id === who));
