@@ -101,7 +101,7 @@ section { padding: 96px 0; border-top: 1px solid var(--trait); }
 .section-head p { margin: 0; color: var(--brume); font-size: 18px; }
 
 /* Services */
-.services { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 20px; }
 .card {
   background: var(--graphite);
   border: 1px solid var(--trait);

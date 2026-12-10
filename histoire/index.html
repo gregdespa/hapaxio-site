@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raconte-moi ton histoire</title>
+<meta name="theme-color" content="#3a1e3c">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+body{font-size:20px}
+.wrap{max-width:760px}
+header.top h1{font-size:clamp(32px,6vw,46px)}
+.sub{color:var(--mute);font-size:17px;margin:0 0 14px}
+.chap{font-size:16px;font-weight:800;color:var(--plum2);margin:0 0 8px}
+.qtext{font-size:clamp(27px,4.6vw,36px);line-height:1.25;margin:0 0 26px;text-wrap:pretty}
+.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.way{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:130px;border-radius:20px;border:3px solid var(--line);background:var(--soft);font-weight:800;font-size:20px;color:var(--plum)}
+.way svg{width:44px;height:44px}
+.way.on{border-color:var(--plum);background:#fff}
+.panel{margin-top:18px}
+.panel textarea{min-height:220px;font-size:20px;resize:vertical}
+.recbox{display:flex;align-items:center;gap:18px;background:#fdecee;border-radius:20px;padding:18px}
+.stop{width:84px;height:84px;border-radius:50%;border:0;background:#c8323c;color:#fff;display:grid;place-items:center;flex:none;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 12px rgba(200,50,60,.18)}}
+.btn{min-height:62px;font-size:20px;border-radius:16px}
+.mine{margin-top:26px;border-top:2px dashed var(--line);padding-top:18px}
+.mine h3{font-size:22px;margin:0 0 12px}
+.item{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.item .m{flex:1}.item .m.photo{flex:none}
+.item .txt{flex:1;white-space:pre-wrap;background:var(--soft);border-radius:14px;padding:12px 14px;font-size:18px}
+.del{border:0;background:none;color:var(--err);font-size:16px;font-weight:700;padding:12px 6px;flex:none}
+.priv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.priv button{min-height:70px;border-radius:16px;border:3px solid var(--line);background:#fff;font-size:17px;font-weight:700;padding:8px;line-height:1.25}
+.priv button[aria-pressed=true]{border-color:var(--plum);background:var(--plum);color:#fff}
+.big{display:grid;gap:12px;margin:26px 0 30px}
+.big .btn{width:100%;justify-content:space-between;padding:0 22px;background:#fff}
+.list .row{display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px;font-size:18px}
+.list .row b{flex:none;width:54px;height:54px;border-radius:12px;background:var(--soft);display:grid;place-items:center;color:var(--plum)}
+.list .row.done b{background:var(--plum);color:#fff}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.chips button{min-height:48px;padding:0 18px;border-radius:99px;border:2px solid var(--line);background:#fff;font-weight:700;font-size:17px}
+.chips button[aria-pressed=true]{background:var(--plum);color:#fff;border-color:var(--plum)}
+.ans .who{font-weight:800;font-size:17px}
+.ans .lock{font-size:14px;color:var(--mute);font-weight:700}
+.back{margin:-40px 0 16px}
+.back .btn{background:#fff}
+.code{text-align:center;letter-spacing:.14em;font-weight:800;font-size:30px!important;text-transform:uppercase;min-height:70px}
+footer{color:var(--mute);font-size:16px;text-align:center;padding:0 0 40px}
+@media(max-width:480px){.way{min-height:110px;font-size:17px}.priv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <p class="brand">Raconte-moi ton histoire</p>
+  <h1 id="title">Raconte-moi ton histoire</h1>
+  <p id="hsub" style="opacity:.85;margin:0;font-size:17px"></p>
+</div></header>
+<main class="wrap" id="main">
+  <section class="card lift">
+    <p style="margin:0 0 18px">Chaque jour, une question sur ta vie ou sur quelqu'un de la famille. Tu réponds comme tu veux : en écrivant, en parlant, ou en prenant une feuille en photo.</p>
+    <form id="loginForm">
+      <label class="f" for="codeIn" style="font-size:18px">Ton code</label>
+      <input type="text" id="codeIn" class="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ROSE42">
+      <button class="btn full" style="margin-top:16px" id="goBtn">Entrer</button>
+      <p class="msg" id="loginMsg" role="status"></p>
+    </form>
+    <p class="sub" style="margin:18px 0 0;text-align:center"><a href="comment-ca-marche" style="color:var(--plum2)">Comment ça marche ?</a></p>
+  </section>
+</main>
+<script src="questions.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const { rpc, esc, fmtSec, blobToB64, shrinkImage, store, hydrateMedia } = RMTH;
+const main = document.getElementById('main');
+let code = store.get('rmth-code'), S = null, day = 1, view = 'q', rec = null, chunks = [], secs = 0, tick = null, feedFilter = 'all';
+const ICON = {
+  write: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  photo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'
+};
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) { code = urlCode; history.replaceState(null, '', location.pathname); }
+document.getElementById('loginForm').addEventListener('submit', e => { e.preventDefault(); login(document.getElementById('codeIn').value); });
+if (code) login(code, true);
+
+async function login(c, silent) {
+  const msg = document.getElementById('loginMsg'), btn = document.getElementById('goBtn');
+  if (!c || !c.trim()) { msg.className = 'msg err'; msg.textContent = 'Écris ton code.'; return; }
+  btn.disabled = true; btn.textContent = 'Un instant…';
+  try {
+    const r = await rpc('rmth_login', { p_code: c });
+    if (!r) { store.del('rmth-code'); if (!silent) { msg.className = 'msg err'; msg.textContent = 'Ce code ne marche pas. Vérifie-le avec la personne qui te l\'a donné.'; } return; }
+    code = c; store.set('rmth-code', c); S = r; day = S.me.today; render();
+  } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = 'Entrer'; }
+}
+
+const members = () => S.tree.members;
+const nameOf = id => (members().find(m => m.id === id) || {}).name || 'Quelqu\'un';
+const saved = d => S.days.find(x => x.day === d);
+const answered = d => { const x = saved(d); return !!(x && (x.text || x.media.length)); };
+// La question d'un jour : celle déjà enregistrée, sinon celle calculée depuis l'arbre
+function questionOf(d) {
+  const s = saved(d);
+  if (s) return { kind: s.kind, about_id: s.about_id, chap: s.about_id ? `À propos de ${nameOf(s.about_id)}` : '', q: s.question };
+  return RMTH_Q.forDay(d, S.me.id, members(), S.me.total);
+}
+const late = () => Array.from({ length: S.me.today }, (_, i) => i + 1).filter(d => !answered(d) && d !== S.me.today);
+const org = () => S.tree.family.organizer || 'l\'organisateur';
+
+function header() {
+  const n = S.days.filter(x => x.text || x.media.length).length;
+  document.getElementById('title').textContent = `Bonjour ${S.me.name}`;
+  document.getElementById('hsub').textContent = `Jour ${S.me.today} sur ${S.me.total} · ${n} réponse${n > 1 ? 's' : ''}`;
+}
+function render() { header(); stopRec(true); if (view === 'feed') return renderFeed(); if (view === 'late') return renderLate(); renderQuestion(); }
+const backBtn = t => `<div class="back"><button class="btn ghost" id="bk">← ${t}</button></div>`;
+function bindBack() { document.getElementById('bk').onclick = () => { view = 'q'; day = S.me.today; render(); scrollTo(0, 0); }; }
+
+function renderQuestion() {
+  const Q = questionOf(day), nl = late().length, today = day === S.me.today;
+  main.innerHTML = `
+  ${today ? '' : backBtn('Revenir à la question du jour')}
+  <section class="card ${today ? 'lift' : ''}">
+    <p class="chap">${today ? 'Question du jour' : 'Question du jour ' + day}${Q.chap ? ' · ' + esc(Q.chap) : ''}</p>
+    <p class="qtext serif">${esc(Q.q)}</p>
+    <div class="ways">
+      <button class="way" data-w="write">${ICON.write}Écrire</button>
+      <button class="way" data-w="mic">${ICON.mic}Parler</button>
+      <button class="way" data-w="photo">${ICON.photo}Photo</button>
+    </div>
+    <input type="file" id="pic" accept="image/*" multiple hidden>
+    <div class="panel" id="panel"></div>
+    <p class="msg" id="msg" role="status"></p>
+    <div id="mine"></div>
+  </section>
+  <div class="big">
+    <button class="btn ghost" id="toFeed"><span>Lire les réponses de la famille</span><span aria-hidden="true">→</span></button>
+    ${nl ? `<button class="btn ghost" id="toLate"><span>Questions en retard (${nl})</span><span aria-hidden="true">→</span></button>`
+         : `<button class="btn ghost" id="toLate"><span>Toutes mes questions</span><span aria-hidden="true">→</span></button>`}
+  </div>
+  <footer><button class="link" id="out">Ce n'est pas moi : changer de code</button></footer>`;
+  if (!today) bindBack();
+  main.querySelectorAll('.way').forEach(b => b.onclick = () => choose(b.dataset.w));
+  document.getElementById('pic').onchange = e => uploadPhotos([...e.target.files]);
+  document.getElementById('toFeed').onclick = () => { view = 'feed'; render(); scrollTo(0, 0); };
+  document.getElementById('toLate').onclick = () => { view = 'late'; render(); scrollTo(0, 0); };
+  document.getElementById('out').onclick = () => { store.del('rmth-code'); location.reload(); };
+  renderMine();
+}
+
+function say(t, cls) { const m = document.getElementById('msg'); if (m) { m.className = 'msg ' + (cls || ''); m.textContent = t; } }
+function setWay(w) { main.querySelectorAll('.way').forEach(b => b.classList.toggle('on', b.dataset.w === w)); }
+function base() {
+  const Q = questionOf(day), s = saved(day);
+  return { p_code: code, p_day: day, p_question: Q.q, p_kind: Q.kind, p_about: Q.about_id || null, p_private: s ? s.is_private : false };
+}
+
+function choose(w) {
+  say(''); const panel = document.getElementById('panel');
+  if (w === 'photo') { setWay(null); panel.innerHTML = ''; document.getElementById('pic').click(); return; }
+  if (w === 'mic') { setWay('mic'); startRec(); return; }
+  setWay('write');
+  const k = `rmth-draft-${S.me.id}-${day}`, draft = store.get(k);
+  panel.innerHTML = `<textarea id="txt" placeholder="Écris ta réponse ici, prends ton temps…" aria-label="Ta réponse écrite"></textarea>
+    <button class="btn full" id="saveTxt" style="margin-top:14px">Enregistrer</button>`;
+  const t = document.getElementById('txt');
+  t.value = draft ?? (saved(day)?.text || '');
+  t.oninput = () => store.set(k, t.value);
+  t.focus();
+  document.getElementById('saveTxt').onclick = async e => {
+    e.target.disabled = true; e.target.textContent = 'Envoi…';
+    try { S = await rpc('rmth_save_text', { ...base(), p_text: t.value }); store.del(k); done('Merci ! C\'est enregistré.'); }
+    catch (er) { e.target.disabled = false; e.target.textContent = 'Enregistrer'; say('Ça n\'a pas marché : ' + er.message, 'err'); }
+  };
+}
+function done(t) { renderQuestion(); header(); say(t, 'ok'); document.getElementById('mine')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+function renderMine() {
+  const d = saved(day), box = document.getElementById('mine');
+  if (!d || (!d.text && !d.media.length)) { box.innerHTML = ''; return; }
+  const about = d.about_id ? nameOf(d.about_id) : null;
+  box.innerHTML = `<div class="mine"><h3>Ta réponse</h3>
+    ${d.text ? `<div class="item"><div class="txt">${esc(d.text)}</div><button class="del" data-edit>Modifier</button></div>` : ''}
+    ${d.media.map(m => `<div class="item"><div class="m ${m.kind}" data-media-id="${esc(m.id)}" data-kind="${m.kind}">${m.kind === 'photo' ? 'Photo…' : 'Message ' + fmtSec(m.seconds)}</div><button class="del" data-del="${esc(m.id)}">Supprimer</button></div>`).join('')}
+    <p class="sub" style="margin:16px 0 0">Qui peut lire cette réponse ?</p>
+    <div class="priv">
+      <button aria-pressed="${!d.is_private}" data-p="0">Toute la famille</button>
+      <button aria-pressed="${d.is_private}" data-p="1">Privé<br><span style="font-weight:400;font-size:14px">${esc(org())}${about && about !== org() ? ' et ' + esc(about) : ''} seulement</span></button>
+    </div></div>`;
+  box.querySelector('[data-edit]')?.addEventListener('click', () => choose('write'));
+  box.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+    try { S = await rpc('rmth_set_private', { p_code: code, p_day: day, p_private: b.dataset.p === '1' }); renderMine(); say(b.dataset.p === '1' ? 'Ta réponse est privée.' : 'Toute la famille peut la lire.', 'ok'); } catch (e) { say(e.message, 'err'); }
+  });
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sûr ?'; return; }
+    b.disabled = true;
+    try { S = await rpc('rmth_delete_media', { p_code: code, p_id: b.dataset.del }); renderQuestion(); header(); say('Supprimé.'); } catch (e) { b.disabled = false; say(e.message, 'err'); }
+  });
+  hydrateMedia(box, code);
+}
+
+async function startRec() {
+  const panel = document.getElementById('panel');
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { setWay(null); say('Le micro ne marche pas ici. Tu peux écrire ou prendre une photo.', 'err'); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { setWay(null); say('Le micro est bloqué. Il faut autoriser le micro pour ce site, puis réessayer.', 'err'); return; }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : {});
+  chunks = []; secs = 0;
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); clearInterval(tick);
+    const cancelled = rec._cancel, type = (rec.mimeType || 'audio/webm').split(';')[0]; rec = null;
+    if (cancelled || !chunks.length) return;
+    const blob = new Blob(chunks, { type }), p = document.getElementById('panel');
+    if (p) p.innerHTML = '<p class="sub" style="text-align:center">Envoi en cours…</p>';
+    try { S = await rpc('rmth_add_media', { ...base(), p_media_kind: 'audio', p_mime: type, p_data: await blobToB64(blob), p_seconds: secs }); done('Merci ! Ton message est enregistré.'); }
+    catch (e) { if (p) p.innerHTML = ''; setWay(null); say('L\'envoi n\'a pas marché : ' + e.message, 'err'); }
+  };
+  rec.start(1000);
+  panel.innerHTML = `<div class="recbox"><button class="stop" id="stop" aria-label="J'ai fini"><svg width="30" height="30" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
+    <div><strong style="font-size:22px">Je t'écoute… <span id="t">0:00</span></strong><br><span class="sub">Parle tranquillement. Touche le carré rouge quand tu as fini.</span></div></div>
+    <button class="link" id="cancel">Annuler</button>`;
+  document.getElementById('stop').onclick = () => stopRec();
+  document.getElementById('cancel').onclick = () => { stopRec(true); panel.innerHTML = ''; setWay(null); };
+  tick = setInterval(() => { secs++; const el = document.getElementById('t'); if (el) el.textContent = fmtSec(secs); if (secs >= 900) stopRec(); }, 1000);
+}
+function stopRec(cancel) { if (rec && rec.state !== 'inactive') { rec._cancel = !!cancel; rec.stop(); } }
+
+async function uploadPhotos(files) {
+  if (!files.length) return;
+  const panel = document.getElementById('panel');
+  for (let i = 0; i < files.length; i++) {
+    panel.innerHTML = `<p class="sub" style="text-align:center">Envoi de la photo${files.length > 1 ? ` ${i + 1} sur ${files.length}` : ''}…</p>`;
+    try { const blob = await shrinkImage(files[i]); S = await rpc('rmth_add_media', { ...base(), p_media_kind: 'photo', p_mime: 'image/jpeg', p_data: await blobToB64(blob), p_seconds: null }); }
+    catch (e) { panel.innerHTML = ''; say('La photo n\'a pas pu être envoyée : ' + e.message, 'err'); return; }
+  }
+  done('Merci ! C\'est enregistré.');
+}
+
+function renderLate() {
+  const days = Array.from({ length: S.me.today }, (_, i) => S.me.today - i);
+  main.innerHTML = `${backBtn('Revenir à la question du jour')}
+  <section class="card"><h2 style="margin:0 0 6px;font-size:26px">Toutes mes questions</h2>
+  <p class="sub">Touche une question pour y répondre ou revoir ta réponse.</p>
+  <div class="list">${days.map(d => `<button class="row ${answered(d) ? 'done' : ''}" data-d="${d}"><b>${answered(d) ? '✓' : d}</b><span>${esc(questionOf(d).q)}</span></button>`).join('')}</div></section><div style="height:40px"></div>`;
+  bindBack();
+  main.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { view = 'q'; day = +b.dataset.d; render(); scrollTo(0, 0); });
+}
+
+async function renderFeed() {
+  main.innerHTML = `${backBtn('Revenir à ma question')}
+  <section class="card"><h2 style="margin:0 0 12px;font-size:26px">Les réponses de la famille</h2>
+  <div class="chips"><button data-f="all" aria-pressed="${feedFilter === 'all'}">Tout</button><button data-f="me" aria-pressed="${feedFilter === 'me'}">Sur moi</button><button data-f="mine" aria-pressed="${feedFilter === 'mine'}">Les miennes</button></div>
+  <div id="fd"><p class="empty">Chargement…</p></div></section><div style="height:40px"></div>`;
+  bindBack();
+  main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { feedFilter = b.dataset.f; renderFeed(); });
+  let feed;
+  try { feed = await rpc('rmth_feed', { p_code: code }); } catch (e) { document.getElementById('fd').innerHTML = '<p class="empty">Impossible de charger. Vérifie ta connexion.</p>'; return; }
+  const list = feed.filter(a => (a.text || a.media.length) && (feedFilter === 'all' || (feedFilter === 'me' ? a.about_id === S.me.id : a.person_id === S.me.id)));
+  const fd = document.getElementById('fd');
+  fd.innerHTML = list.length ? list.map(a => `<article class="ans">
+      <div class="who">${esc(a.person_id === S.me.id ? 'Toi' : nameOf(a.person_id))}${a.about_id ? ` · à propos de ${esc(a.about_id === S.me.id ? 'toi' : nameOf(a.about_id))}` : ''}${a.is_private ? ' <span class="lock">· privé</span>' : ''}</div>
+      <h3>${esc(a.question)}</h3>${a.text ? `<p class="t">${esc(a.text)}</p>` : ''}
+      <div class="media">${a.media.map(m => `<div class="m ${m.kind}" data-media-id="${esc(m.id)}" data-kind="${m.kind}">${m.kind === 'photo' ? 'Photo…' : 'Message ' + fmtSec(m.seconds)}</div>`).join('')}</div></article>`).join('')
+    : '<p class="empty">Pas encore de réponse ici.</p>';
+  hydrateMedia(fd, code);
+}
+}
+</script>
+</body>
+</html>
