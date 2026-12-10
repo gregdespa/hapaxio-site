@@ -62,7 +62,7 @@ window.RMTH = (() => {
   function feedHTML(list, nameOf) {
     if (!list.length) return '<p class="empty">Pas encore de réponse.</p>';
     return list.map(a => `<article class="ans">
-      <div class="meta">${esc(nameOf(a.person_id))} · jour ${a.day}${a.about_id ? ' · à propos de ' + esc(nameOf(a.about_id)) : ''}${a.is_private ? ' · privé' : ''}</div>
+      <div class="meta">${esc(nameOf(a.author_id))} · jour ${a.day}${a.about_id ? ' · à propos de ' + esc(nameOf(a.about_id)) : ''}${a.is_private ? ' · privé' : ''}</div>
       <h3>${esc(a.question)}</h3>${a.text ? `<p class="t">${esc(a.text)}</p>` : ''}
       <div class="media">${a.media.map(m => `<div class="m ${m.kind}" data-media-id="${esc(m.id)}" data-kind="${esc(m.kind)}">${m.kind === 'photo' ? 'Photo…' : 'Message ' + fmtSec(m.seconds)}</div>`).join('')}</div>
     </article>`).join('');

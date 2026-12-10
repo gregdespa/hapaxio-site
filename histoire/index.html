@@ -46,6 +46,8 @@ header.top h1{font-size:clamp(32px,6vw,46px)}
 .chips button{min-height:48px;padding:0 18px;border-radius:99px;border:2px solid var(--line);background:#fff;font-weight:700;font-size:17px}
 .chips button[aria-pressed=true]{background:var(--plum);color:#fff;border-color:var(--plum)}
 .ans .who{font-weight:800;font-size:17px}
+.famtag{display:inline-block;font-size:14px;font-weight:800;background:var(--gold);color:var(--plum);border-radius:99px;padding:3px 12px;margin:0 0 10px}
+.card+.card{margin-top:18px}
 .ans .lock{font-size:14px;color:var(--mute);font-weight:700}
 .back{margin:-40px 0 16px}
 .back .btn{background:#fff}
@@ -78,7 +80,7 @@ footer{color:var(--mute);font-size:16px;text-align:center;padding:0 0 40px}
 {
 const { rpc, esc, fmtSec, blobToB64, shrinkImage, store, hydrateMedia } = RMTH;
 const main = document.getElementById('main');
-let code = store.get('rmth-code'), S = null, day = 1, view = 'q', rec = null, chunks = [], secs = 0, tick = null, feedFilter = 'all';
+let code = store.get('rmth-code'), S = null, day = 1, view = 'q', rec = null, recSlot = null, chunks = [], secs = 0, tick = null, feedFilter = 'all', feedFam = null;
 const ICON = {
   write: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -101,22 +103,30 @@ async function login(c, silent) {
   finally { btn.disabled = false; btn.textContent = 'Entrer'; }
 }
 
-const members = () => S.tree.members;
-const nameOf = id => (members().find(m => m.id === id) || {}).name || 'Quelqu\'un';
-const saved = d => S.days.find(x => x.day === d);
-const answered = d => { const x = saved(d); return !!(x && (x.text || x.media.length)); };
-// La question d'un jour : celle déjà enregistrée, sinon celle calculée depuis l'arbre
-function questionOf(d) {
-  const s = saved(d);
-  if (s) return { kind: s.kind, about_id: s.about_id, chap: s.about_id ? `À propos de ${nameOf(s.about_id)}` : '', q: s.question };
-  return RMTH_Q.forDay(d, S.me.id, members(), S.me.total);
+const fams = () => S.families;
+const famById = id => fams().find(f => f.tree.family.id === id);
+const myName = () => { const f = fams()[0]; return (f?.tree.members.find(m => m.id === f.me_person_id) || {}).name || ''; };
+const nameOf = id => { for (const f of fams()) { const m = f.tree.members.find(x => x.id === id); if (m) return m.name; } return 'Quelqu\'un'; };
+const myIds = () => fams().map(f => f.me_person_id);
+const filled = a => !!(a && (a.text || a.media.length));
+const savedOf = (d, fid) => S.answers.find(a => a.day === d && (a.family_id || null) === (fid || null));
+// Les questions d'un jour : celles déjà enregistrées gardent leur texte
+function slotsOf(d) {
+  const list = RMTH_Q.slots(d, fams()).map(s => {
+    const a = savedOf(d, s.family_id);
+    return a ? { ...s, q: a.question, about_id: a.about_id, kind: a.kind, chap: a.about_id ? `À propos de ${nameOf(a.about_id)}` : s.chap } : s;
+  });
+  S.answers.filter(a => a.day === d && !list.some(s => (s.family_id || null) === (a.family_id || null)))
+    .forEach(a => list.push({ family_id: a.family_id, kind: a.kind, about_id: a.about_id, q: a.question, chap: a.about_id ? `À propos de ${nameOf(a.about_id)}` : '', family: famById(a.family_id)?.tree.family.name }));
+  return list;
 }
-const late = () => Array.from({ length: S.me.today }, (_, i) => i + 1).filter(d => !answered(d) && d !== S.me.today);
-const org = () => S.tree.family.organizer || 'l\'organisateur';
+const dayDone = d => slotsOf(d).every(s => filled(savedOf(d, s.family_id)));
+const late = () => Array.from({ length: S.me.today }, (_, i) => i + 1).filter(d => !dayDone(d) && d !== S.me.today);
+const orgOf = fid => (famById(fid) || fams()[0])?.tree.family.organizer || 'l\'organisateur';
 
 function header() {
-  const n = S.days.filter(x => x.text || x.media.length).length;
-  document.getElementById('title').textContent = `Bonjour ${S.me.name}`;
+  const n = S.answers.filter(filled).length;
+  document.getElementById('title').textContent = `Bonjour ${myName()}`;
   document.getElementById('hsub').textContent = `Jour ${S.me.today} sur ${S.me.total} · ${n} réponse${n > 1 ? 's' : ''}`;
 }
 function render() { header(); stopRec(true); if (view === 'feed') return renderFeed(); if (view === 'late') return renderLate(); renderQuestion(); }
@@ -124,94 +134,104 @@ const backBtn = t => `<div class="back"><button class="btn ghost" id="bk">← ${
 function bindBack() { document.getElementById('bk').onclick = () => { view = 'q'; day = S.me.today; render(); scrollTo(0, 0); }; }
 
 function renderQuestion() {
-  const Q = questionOf(day), nl = late().length, today = day === S.me.today;
+  const list = slotsOf(day), nl = late().length, today = day === S.me.today, multi = list.length > 1;
   main.innerHTML = `
   ${today ? '' : backBtn('Revenir à la question du jour')}
-  <section class="card ${today ? 'lift' : ''}">
-    <p class="chap">${today ? 'Question du jour' : 'Question du jour ' + day}${Q.chap ? ' · ' + esc(Q.chap) : ''}</p>
+  ${list.map((Q, k) => `<section class="card ${today && k === 0 ? 'lift' : ''}" data-k="${k}">
+    ${Q.family && fams().length > 1 ? `<span class="famtag">${esc(Q.family)}</span>` : ''}
+    <p class="chap">${today ? (multi ? `Question du jour ${k + 1} sur ${list.length}` : 'Question du jour') : 'Question du jour ' + day}${Q.chap ? ' · ' + esc(Q.chap) : ''}</p>
     <p class="qtext serif">${esc(Q.q)}</p>
     <div class="ways">
       <button class="way" data-w="write">${ICON.write}Écrire</button>
       <button class="way" data-w="mic">${ICON.mic}Parler</button>
       <button class="way" data-w="photo">${ICON.photo}Photo</button>
     </div>
-    <input type="file" id="pic" accept="image/*" multiple hidden>
-    <div class="panel" id="panel"></div>
-    <p class="msg" id="msg" role="status"></p>
-    <div id="mine"></div>
-  </section>
+    <input type="file" class="pic" accept="image/*" multiple hidden>
+    <div class="panel"></div>
+    <p class="msg" role="status"></p>
+    <div class="mine"></div>
+  </section>`).join('')}
   <div class="big">
     <button class="btn ghost" id="toFeed"><span>Lire les réponses de la famille</span><span aria-hidden="true">→</span></button>
-    ${nl ? `<button class="btn ghost" id="toLate"><span>Questions en retard (${nl})</span><span aria-hidden="true">→</span></button>`
-         : `<button class="btn ghost" id="toLate"><span>Toutes mes questions</span><span aria-hidden="true">→</span></button>`}
+    <button class="btn ghost" id="toLate"><span>${nl ? `Questions en retard (${nl})` : 'Toutes mes questions'}</span><span aria-hidden="true">→</span></button>
   </div>
   <footer><button class="link" id="out">Ce n'est pas moi : changer de code</button></footer>`;
   if (!today) bindBack();
-  main.querySelectorAll('.way').forEach(b => b.onclick = () => choose(b.dataset.w));
-  document.getElementById('pic').onchange = e => uploadPhotos([...e.target.files]);
+  list.forEach((Q, k) => {
+    const card = main.querySelector(`[data-k="${k}"]`);
+    card.querySelectorAll('.way').forEach(b => b.onclick = () => choose(card, Q, b.dataset.w));
+    card.querySelector('.pic').onchange = e => uploadPhotos(card, Q, [...e.target.files]);
+    renderMine(card, Q);
+  });
   document.getElementById('toFeed').onclick = () => { view = 'feed'; render(); scrollTo(0, 0); };
   document.getElementById('toLate').onclick = () => { view = 'late'; render(); scrollTo(0, 0); };
   document.getElementById('out').onclick = () => { store.del('rmth-code'); location.reload(); };
-  renderMine();
 }
 
-function say(t, cls) { const m = document.getElementById('msg'); if (m) { m.className = 'msg ' + (cls || ''); m.textContent = t; } }
-function setWay(w) { main.querySelectorAll('.way').forEach(b => b.classList.toggle('on', b.dataset.w === w)); }
-function base() {
-  const Q = questionOf(day), s = saved(day);
-  return { p_code: code, p_day: day, p_question: Q.q, p_kind: Q.kind, p_about: Q.about_id || null, p_private: s ? s.is_private : false };
+const el = (card, c) => card.querySelector('.' + c);
+function say(card, t, cls) { const m = el(card, 'msg'); m.className = 'msg ' + (cls || ''); m.textContent = t; }
+function setWay(card, w) { card.querySelectorAll('.way').forEach(b => b.classList.toggle('on', b.dataset.w === w)); }
+function base(Q) {
+  const a = savedOf(day, Q.family_id);
+  return { p_code: code, p_day: day, p_family: Q.family_id || null, p_question: Q.q, p_kind: Q.kind, p_about: Q.about_id || null, p_private: a ? a.is_private : false };
+}
+function done(card, t) {
+  const k = card.dataset.k; renderQuestion(); header();
+  const c = main.querySelector(`[data-k="${k}"]`); if (c) { say(c, t, 'ok'); el(c, 'mine').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 }
 
-function choose(w) {
-  say(''); const panel = document.getElementById('panel');
-  if (w === 'photo') { setWay(null); panel.innerHTML = ''; document.getElementById('pic').click(); return; }
-  if (w === 'mic') { setWay('mic'); startRec(); return; }
-  setWay('write');
-  const k = `rmth-draft-${S.me.id}-${day}`, draft = store.get(k);
-  panel.innerHTML = `<textarea id="txt" placeholder="Écris ta réponse ici, prends ton temps…" aria-label="Ta réponse écrite"></textarea>
-    <button class="btn full" id="saveTxt" style="margin-top:14px">Enregistrer</button>`;
-  const t = document.getElementById('txt');
-  t.value = draft ?? (saved(day)?.text || '');
+function choose(card, Q, w) {
+  say(card, ''); const panel = el(card, 'panel');
+  if (w === 'photo') { setWay(card, null); panel.innerHTML = ''; el(card, 'pic').click(); return; }
+  if (w === 'mic') { setWay(card, 'mic'); startRec(card, Q); return; }
+  setWay(card, 'write');
+  const k = `rmth-draft-${S.me.id}-${day}-${Q.family_id || 'perso'}`, draft = store.get(k);
+  panel.innerHTML = `<textarea placeholder="Écris ta réponse ici, prends ton temps…" aria-label="Ta réponse écrite"></textarea>
+    <button class="btn full save" style="margin-top:14px">Enregistrer</button>`;
+  const t = panel.querySelector('textarea');
+  t.value = draft ?? (savedOf(day, Q.family_id)?.text || '');
   t.oninput = () => store.set(k, t.value);
   t.focus();
-  document.getElementById('saveTxt').onclick = async e => {
+  panel.querySelector('.save').onclick = async e => {
     e.target.disabled = true; e.target.textContent = 'Envoi…';
-    try { S = await rpc('rmth_save_text', { ...base(), p_text: t.value }); store.del(k); done('Merci ! C\'est enregistré.'); }
-    catch (er) { e.target.disabled = false; e.target.textContent = 'Enregistrer'; say('Ça n\'a pas marché : ' + er.message, 'err'); }
+    try { S = await rpc('rmth_save_text', { ...base(Q), p_text: t.value }); store.del(k); done(card, 'Merci ! C\'est enregistré.'); }
+    catch (er) { e.target.disabled = false; e.target.textContent = 'Enregistrer'; say(card, 'Ça n\'a pas marché : ' + er.message, 'err'); }
   };
 }
-function done(t) { renderQuestion(); header(); say(t, 'ok'); document.getElementById('mine')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 
-function renderMine() {
-  const d = saved(day), box = document.getElementById('mine');
-  if (!d || (!d.text && !d.media.length)) { box.innerHTML = ''; return; }
-  const about = d.about_id ? nameOf(d.about_id) : null;
+function renderMine(card, Q) {
+  const a = savedOf(day, Q.family_id), box = el(card, 'mine');
+  if (!filled(a)) { box.innerHTML = ''; return; }
+  const about = a.about_id ? nameOf(a.about_id) : null, org = orgOf(a.family_id);
   box.innerHTML = `<div class="mine"><h3>Ta réponse</h3>
-    ${d.text ? `<div class="item"><div class="txt">${esc(d.text)}</div><button class="del" data-edit>Modifier</button></div>` : ''}
-    ${d.media.map(m => `<div class="item"><div class="m ${m.kind}" data-media-id="${esc(m.id)}" data-kind="${m.kind}">${m.kind === 'photo' ? 'Photo…' : 'Message ' + fmtSec(m.seconds)}</div><button class="del" data-del="${esc(m.id)}">Supprimer</button></div>`).join('')}
+    ${a.text ? `<div class="item"><div class="txt">${esc(a.text)}</div><button class="del" data-edit>Modifier</button></div>` : ''}
+    ${a.media.map(m => `<div class="item"><div class="m ${m.kind}" data-media-id="${esc(m.id)}" data-kind="${m.kind}">${m.kind === 'photo' ? 'Photo…' : 'Message ' + fmtSec(m.seconds)}</div><button class="del" data-del="${esc(m.id)}">Supprimer</button></div>`).join('')}
+    <button class="btn ghost addpic" style="width:100%;margin-top:4px">+ Ajouter une photo</button>
     <p class="sub" style="margin:16px 0 0">Qui peut lire cette réponse ?</p>
     <div class="priv">
-      <button aria-pressed="${!d.is_private}" data-p="0">Toute la famille</button>
-      <button aria-pressed="${d.is_private}" data-p="1">Privé<br><span style="font-weight:400;font-size:14px">${esc(org())}${about && about !== org() ? ' et ' + esc(about) : ''} seulement</span></button>
+      <button aria-pressed="${!a.is_private}" data-p="0">${a.family_id || fams().length < 2 ? 'Toute la famille' : 'Toutes mes familles'}</button>
+      <button aria-pressed="${a.is_private}" data-p="1">Privé<br><span style="font-weight:400;font-size:14px">${esc(org)}${about && about !== org ? ' et ' + esc(about) : ''} seulement</span></button>
     </div></div>`;
-  box.querySelector('[data-edit]')?.addEventListener('click', () => choose('write'));
+  box.querySelector('[data-edit]')?.addEventListener('click', () => choose(card, Q, 'write'));
+  box.querySelector('.addpic').onclick = () => el(card, 'pic').click();
   box.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
-    try { S = await rpc('rmth_set_private', { p_code: code, p_day: day, p_private: b.dataset.p === '1' }); renderMine(); say(b.dataset.p === '1' ? 'Ta réponse est privée.' : 'Toute la famille peut la lire.', 'ok'); } catch (e) { say(e.message, 'err'); }
+    try { S = await rpc('rmth_set_private', { p_code: code, p_answer: a.id, p_private: b.dataset.p === '1' }); renderMine(card, Q); say(card, b.dataset.p === '1' ? 'Ta réponse est privée.' : 'Ta famille peut la lire.', 'ok'); } catch (e) { say(card, e.message, 'err'); }
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sûr ?'; return; }
     b.disabled = true;
-    try { S = await rpc('rmth_delete_media', { p_code: code, p_id: b.dataset.del }); renderQuestion(); header(); say('Supprimé.'); } catch (e) { b.disabled = false; say(e.message, 'err'); }
+    try { S = await rpc('rmth_delete_media', { p_code: code, p_id: b.dataset.del }); done(card, 'Supprimé.'); } catch (e) { b.disabled = false; say(card, e.message, 'err'); }
   });
   hydrateMedia(box, code);
 }
 
-async function startRec() {
-  const panel = document.getElementById('panel');
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { setWay(null); say('Le micro ne marche pas ici. Tu peux écrire ou prendre une photo.', 'err'); return; }
+async function startRec(card, Q) {
+  const panel = el(card, 'panel');
+  if (rec) stopRec(true);
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { setWay(card, null); say(card, 'Le micro ne marche pas ici. Tu peux écrire ou prendre une photo.', 'err'); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) { setWay(null); say('Le micro est bloqué. Il faut autoriser le micro pour ce site, puis réessayer.', 'err'); return; }
+  catch (e) { setWay(card, null); say(card, 'Le micro est bloqué. Il faut autoriser le micro pour ce site, puis réessayer.', 'err'); return; }
   const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
   rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : {});
   chunks = []; secs = 0;
@@ -220,30 +240,30 @@ async function startRec() {
     stream.getTracks().forEach(t => t.stop()); clearInterval(tick);
     const cancelled = rec._cancel, type = (rec.mimeType || 'audio/webm').split(';')[0]; rec = null;
     if (cancelled || !chunks.length) return;
-    const blob = new Blob(chunks, { type }), p = document.getElementById('panel');
-    if (p) p.innerHTML = '<p class="sub" style="text-align:center">Envoi en cours…</p>';
-    try { S = await rpc('rmth_add_media', { ...base(), p_media_kind: 'audio', p_mime: type, p_data: await blobToB64(blob), p_seconds: secs }); done('Merci ! Ton message est enregistré.'); }
-    catch (e) { if (p) p.innerHTML = ''; setWay(null); say('L\'envoi n\'a pas marché : ' + e.message, 'err'); }
+    const blob = new Blob(chunks, { type });
+    panel.innerHTML = '<p class="sub" style="text-align:center">Envoi en cours…</p>';
+    try { S = await rpc('rmth_add_media', { ...base(Q), p_media_kind: 'audio', p_mime: type, p_data: await blobToB64(blob), p_seconds: secs }); done(card, 'Merci ! Ton message est enregistré.'); }
+    catch (e) { panel.innerHTML = ''; setWay(card, null); say(card, 'L\'envoi n\'a pas marché : ' + e.message, 'err'); }
   };
   rec.start(1000);
-  panel.innerHTML = `<div class="recbox"><button class="stop" id="stop" aria-label="J'ai fini"><svg width="30" height="30" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
-    <div><strong style="font-size:22px">Je t'écoute… <span id="t">0:00</span></strong><br><span class="sub">Parle tranquillement. Touche le carré rouge quand tu as fini.</span></div></div>
-    <button class="link" id="cancel">Annuler</button>`;
-  document.getElementById('stop').onclick = () => stopRec();
-  document.getElementById('cancel').onclick = () => { stopRec(true); panel.innerHTML = ''; setWay(null); };
-  tick = setInterval(() => { secs++; const el = document.getElementById('t'); if (el) el.textContent = fmtSec(secs); if (secs >= 900) stopRec(); }, 1000);
+  panel.innerHTML = `<div class="recbox"><button class="stop" aria-label="J'ai fini"><svg width="30" height="30" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg></button>
+    <div><strong style="font-size:22px">Je t'écoute… <span class="t">0:00</span></strong><br><span class="sub">Parle tranquillement. Touche le carré rouge quand tu as fini.</span></div></div>
+    <button class="link cancel">Annuler</button>`;
+  panel.querySelector('.stop').onclick = () => stopRec();
+  panel.querySelector('.cancel').onclick = () => { stopRec(true); panel.innerHTML = ''; setWay(card, null); };
+  tick = setInterval(() => { secs++; const t = panel.querySelector('.t'); if (t) t.textContent = fmtSec(secs); if (secs >= 900) stopRec(); }, 1000);
 }
 function stopRec(cancel) { if (rec && rec.state !== 'inactive') { rec._cancel = !!cancel; rec.stop(); } }
 
-async function uploadPhotos(files) {
+async function uploadPhotos(card, Q, files) {
   if (!files.length) return;
-  const panel = document.getElementById('panel');
+  const panel = el(card, 'panel');
   for (let i = 0; i < files.length; i++) {
     panel.innerHTML = `<p class="sub" style="text-align:center">Envoi de la photo${files.length > 1 ? ` ${i + 1} sur ${files.length}` : ''}…</p>`;
-    try { const blob = await shrinkImage(files[i]); S = await rpc('rmth_add_media', { ...base(), p_media_kind: 'photo', p_mime: 'image/jpeg', p_data: await blobToB64(blob), p_seconds: null }); }
-    catch (e) { panel.innerHTML = ''; say('La photo n\'a pas pu être envoyée : ' + e.message, 'err'); return; }
+    try { const blob = await shrinkImage(files[i]); S = await rpc('rmth_add_media', { ...base(Q), p_media_kind: 'photo', p_mime: 'image/jpeg', p_data: await blobToB64(blob), p_seconds: null }); }
+    catch (e) { panel.innerHTML = ''; say(card, 'La photo n\'a pas pu être envoyée : ' + e.message, 'err'); return; }
   }
-  done('Merci ! C\'est enregistré.');
+  done(card, 'Merci ! C\'est enregistré.');
 }
 
 function renderLate() {
@@ -251,24 +271,29 @@ function renderLate() {
   main.innerHTML = `${backBtn('Revenir à la question du jour')}
   <section class="card"><h2 style="margin:0 0 6px;font-size:26px">Toutes mes questions</h2>
   <p class="sub">Touche une question pour y répondre ou revoir ta réponse.</p>
-  <div class="list">${days.map(d => `<button class="row ${answered(d) ? 'done' : ''}" data-d="${d}"><b>${answered(d) ? '✓' : d}</b><span>${esc(questionOf(d).q)}</span></button>`).join('')}</div></section><div style="height:40px"></div>`;
+  <div class="list">${days.map(d => { const ok = dayDone(d); return `<button class="row ${ok ? 'done' : ''}" data-d="${d}"><b>${ok ? '✓' : d}</b><span>${slotsOf(d).map(s => esc(s.q)).join('<br>')}</span></button>`; }).join('')}</div></section><div style="height:40px"></div>`;
   bindBack();
   main.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { view = 'q'; day = +b.dataset.d; render(); scrollTo(0, 0); });
 }
 
 async function renderFeed() {
+  if (!feedFam) feedFam = fams()[0].tree.family.id;
   main.innerHTML = `${backBtn('Revenir à ma question')}
   <section class="card"><h2 style="margin:0 0 12px;font-size:26px">Les réponses de la famille</h2>
+  ${fams().length > 1 ? `<div class="chips">${fams().map(f => `<button data-fam="${esc(f.tree.family.id)}" aria-pressed="${feedFam === f.tree.family.id}">${esc(f.tree.family.name)}</button>`).join('')}</div>` : ''}
   <div class="chips"><button data-f="all" aria-pressed="${feedFilter === 'all'}">Tout</button><button data-f="me" aria-pressed="${feedFilter === 'me'}">Sur moi</button><button data-f="mine" aria-pressed="${feedFilter === 'mine'}">Les miennes</button></div>
   <div id="fd"><p class="empty">Chargement…</p></div></section><div style="height:40px"></div>`;
   bindBack();
   main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { feedFilter = b.dataset.f; renderFeed(); });
+  main.querySelectorAll('[data-fam]').forEach(b => b.onclick = () => { feedFam = b.dataset.fam; renderFeed(); });
   let feed;
   try { feed = await rpc('rmth_feed', { p_code: code }); } catch (e) { document.getElementById('fd').innerHTML = '<p class="empty">Impossible de charger. Vérifie ta connexion.</p>'; return; }
-  const list = feed.filter(a => (a.text || a.media.length) && (feedFilter === 'all' || (feedFilter === 'me' ? a.about_id === S.me.id : a.person_id === S.me.id)));
+  const f = famById(feedFam), mine = f.me_person_id;
+  const all = (feed.find(x => x.family_id === feedFam) || { answers: [] }).answers;
+  const list = all.filter(a => filled(a) && (feedFilter === 'all' || (feedFilter === 'me' ? a.about_id === mine : a.author_id === mine)));
   const fd = document.getElementById('fd');
   fd.innerHTML = list.length ? list.map(a => `<article class="ans">
-      <div class="who">${esc(a.person_id === S.me.id ? 'Toi' : nameOf(a.person_id))}${a.about_id ? ` · à propos de ${esc(a.about_id === S.me.id ? 'toi' : nameOf(a.about_id))}` : ''}${a.is_private ? ' <span class="lock">· privé</span>' : ''}</div>
+      <div class="who">${esc(a.author_id === mine ? 'Toi' : nameOf(a.author_id))}${a.about_id ? ` · à propos de ${esc(a.about_id === mine ? 'toi' : nameOf(a.about_id))}` : ''}${a.is_private ? ' <span class="lock">· privé</span>' : ''}</div>
       <h3>${esc(a.question)}</h3>${a.text ? `<p class="t">${esc(a.text)}</p>` : ''}
       <div class="media">${a.media.map(m => `<div class="m ${m.kind}" data-media-id="${esc(m.id)}" data-kind="${m.kind}">${m.kind === 'photo' ? 'Photo…' : 'Message ' + fmtSec(m.seconds)}</div>`).join('')}</div></article>`).join('')
     : '<p class="empty">Pas encore de réponse ici.</p>';

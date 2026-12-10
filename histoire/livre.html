@@ -82,7 +82,7 @@ async function load() {
   A = await rpc('rmth_admin', { p_key: key });
   if (!A) { book.innerHTML = '<p class="empty">Clé incorrecte.</p>'; return; }
   const sel = document.getElementById('who');
-  A.tree.members.filter(m => A.feed.some(a => filled(a) && a.person_id === m.id)).forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; sel.appendChild(o); });
+  A.tree.members.filter(m => A.feed.some(a => filled(a) && a.author_id === m.id)).forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; sel.appendChild(o); });
   const pre = new URLSearchParams(location.search).get('p'); if (pre) sel.value = pre;
   document.getElementById('title').value = A.tree.family.name;
   ['who', 'about', 'priv'].forEach(id => document.getElementById(id).onchange = render);
@@ -102,7 +102,7 @@ async function load() {
 
 function answerHTML(a, showBy) {
   const vocs = a.media.filter(m => m.kind === 'audio'), pics = a.media.filter(m => m.kind === 'photo');
-  return `<div class="a">${showBy ? `<p class="by">${esc(nameOf(a.person_id))}</p>` : ''}<p class="q">${esc(a.question)}</p>
+  return `<div class="a">${showBy ? `<p class="by">${esc(nameOf(a.author_id))}</p>` : ''}<p class="q">${esc(a.question)}</p>
     ${a.text ? `<p class="t">${esc(a.text)}</p>` : ''}
     ${pics.map(m => photos[m.id] ? `<img src="${photos[m.id]}" alt="Réponse en photo">` : '<p class="voc">Photo en cours de chargement…</p>').join('')}
     ${vocs.map(m => `<p class="voc">Message vocal de ${fmtSec(m.seconds)} — à écouter dans l'app.</p>`).join('')}</div>`;
@@ -111,14 +111,14 @@ function answerHTML(a, showBy) {
 function render() {
   const who = document.getElementById('who').value, withAbout = document.getElementById('about').checked, withPriv = document.getElementById('priv').checked;
   const ok = a => filled(a) && (withPriv || !a.is_private);
-  const people = A.tree.members.filter(m => (who === 'all' || m.id === who) && A.feed.some(a => ok(a) && (a.person_id === m.id || (withAbout && a.about_id === m.id))));
+  const people = A.tree.members.filter(m => (who === 'all' || m.id === who) && A.feed.some(a => ok(a) && (a.author_id === m.id || (withAbout && a.about_id === m.id))));
   const title = document.getElementById('title').value || A.tree.family.name;
   const subtitle = who === 'all' ? 'Raconte-moi ton histoire' : 'L\'histoire de ' + nameOf(who);
   let html = `<section class="pg cover">${BOOK}<h2 class="serif">${esc(title)}</h2><p class="who">${esc(subtitle)}</p><p class="yr">${new Date().getFullYear()}</p></section>`;
   if (!people.length) html += '<p class="empty">Pas encore de réponse à mettre dans le livre.</p>';
   people.forEach(m => {
-    const own = A.feed.filter(a => ok(a) && a.person_id === m.id).sort((x, y) => x.day - y.day);
-    const about = withAbout ? A.feed.filter(a => ok(a) && a.about_id === m.id && a.person_id !== m.id).sort((x, y) => x.day - y.day) : [];
+    const own = A.feed.filter(a => ok(a) && a.author_id === m.id).sort((x, y) => x.day - y.day);
+    const about = withAbout ? A.feed.filter(a => ok(a) && a.about_id === m.id && a.author_id !== m.id).sort((x, y) => x.day - y.day) : [];
     html += `<section class="pg chapter"><h2 class="serif">${esc(m.name)}</h2><p class="meta">${m.born_year ? (m.gender === 'f' ? 'Née' : 'Né') + ' en ' + m.born_year + ' · ' : ''}${own.length} réponse${own.length > 1 ? 's' : ''}</p>
       ${own.length ? `<h3 class="part">Raconté par ${esc(m.name)}</h3>` + own.map(a => answerHTML(a, false)).join('') : ''}
       ${about.length ? `<h3 class="part">Ce que la famille raconte sur ${esc(m.name)}</h3>` + about.map(a => answerHTML(a, true)).join('') : ''}</section>`;

@@ -251,23 +251,37 @@ window.RMTH_Q = (() => {
     return t;
   }
 
-  // La question du jour d (1..90) pour une personne de l'arbre
-  function forDay(d, meId, members) {
-    const me = members.find(m => m.id === meId) || { gender: 'f' };
-    // Après le jour 90 (saison 2), toutes les questions portent sur les proches
-    if (d % 3 === 0 || d > 90) {
-      const rel = relations(meId, members);
-      const targets = Object.keys(rel).sort((a, b) => ORDER.indexOf(rel[a]) - ORDER.indexOf(rel[b]));
-      if (targets.length) {
-        const k = d > 90 ? 30 + (d - 91) : d / 3 - 1, id = targets[k % targets.length], about = members.find(m => m.id === id);
-        const list = PROCHE[rel[id]], tpl = list[Math.floor(k / targets.length) % list.length];
-        return { kind: 'proche', about_id: id, chap: `À propos de ${about.name}`, q: fill(tpl, me, about) };
-      }
-    }
-    const bank = PERSO[profile(meId, members)];
+  const RANK = { jeune: 0, parent: 1, grand: 2 };
+  function perso(d, profileName, me) {
+    const bank = PERSO[profileName];
     const i = d > 90 ? (d - 91) % bank.length : d - Math.floor(d / 3) - 1; // 0..59
-    const [chap, q] = bank[Math.min(i, bank.length - 1)];
-    return { kind: 'perso', about_id: null, chap, q: fill(q, me) };
+    const [chap, q] = bank[Math.max(0, Math.min(i, bank.length - 1))];
+    return { family_id: null, kind: 'perso', about_id: null, chap, q: fill(q, me) };
   }
-  return { forDay, relations, profile, REL_LABEL };
+  function proche(d, meId, members, familyName, familyId) {
+    const me = members.find(m => m.id === meId) || { gender: 'f' };
+    const rel = relations(meId, members);
+    const targets = Object.keys(rel).sort((a, b) => ORDER.indexOf(rel[a]) - ORDER.indexOf(rel[b]));
+    if (!targets.length) return null;
+    const k = d > 90 ? 30 + (d - 91) : d / 3 - 1, id = targets[k % targets.length], about = members.find(m => m.id === id);
+    const list = PROCHE[rel[id]], tpl = list[Math.floor(k / targets.length) % list.length];
+    return { family_id: familyId, kind: 'proche', about_id: id, family: familyName, chap: `À propos de ${about.name}`, q: fill(tpl, me, about) };
+  }
+  // Les questions du jour d pour une personne présente dans une ou plusieurs familles :
+  // une seule question perso (partagée), ou une question « proche » par famille.
+  function slots(d, fams) {
+    if (!fams.length) return [];
+    const first = fams[0], me = first.tree.members.find(m => m.id === first.me_person_id) || { gender: 'f' };
+    const prof = fams.map(f => profile(f.me_person_id, f.tree.members)).sort((a, b) => RANK[b] - RANK[a])[0];
+    if (d % 3 === 0 || d > 90) {
+      const list = fams.map(f => proche(d, f.me_person_id, f.tree.members, f.tree.family.name, f.tree.family.id)).filter(Boolean);
+      if (list.length) return list;
+    }
+    return [perso(d, prof, me)];
+  }
+  // compatibilité : une seule famille
+  function forDay(d, meId, members) {
+    return slots(d, [{ me_person_id: meId, tree: { family: { id: null, name: '' }, members } }])[0];
+  }
+  return { slots, forDay, relations, profile, REL_LABEL };
 })();

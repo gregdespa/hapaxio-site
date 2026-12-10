@@ -26,6 +26,9 @@ h2{font-size:25px;margin:36px 0 12px}
 .pc.sel{border-color:var(--plum)}
 .pc b{display:block;font-size:16px}
 .pc small{display:block;color:var(--mute);font-size:12px}
+.pc .multi{display:inline-block;margin:4px 4px 0 0;font-size:11px;font-weight:800;background:var(--plum);color:#fff;border-radius:99px;padding:1px 8px}
+.pc.linked{border-color:var(--plum2);border-style:dashed}
+.linkq{display:block;margin-bottom:10px;color:var(--ink)}
 .pc .cd{display:inline-block;margin-top:4px;font-size:11px;font-weight:800;letter-spacing:.06em;background:#fdf1dc;color:#7a4b00;border-radius:99px;padding:1px 8px}
 .pc .bar{height:4px;background:var(--soft);border-radius:4px;margin-top:6px;overflow:hidden}.pc .bar i{display:block;height:100%;background:var(--gold)}
 /* formulaire */
@@ -71,7 +74,7 @@ h2{font-size:25px;margin:36px 0 12px}
 const { rpc, esc, store, hydrateMedia, feedHTML } = RMTH;
 const main = document.getElementById('main');
 const appUrl = location.href.replace(/[^/]*([?#].*)?$/, '');
-let key = new URLSearchParams(location.search).get('k') || store.get('rmth-admin'), master = store.get('rmth-master'), fams = null, A = null, sel = null, form = null, who = 'all', famOpen = false;
+let key = new URLSearchParams(location.search).get('k') || store.get('rmth-admin'), master = store.get('rmth-master'), fams = null, A = null, sel = null, form = null, who = 'all', famOpen = false, linkOk = false;
 const WORDS = ['ROSE','SOLEIL','MER','LUNE','PLUME','ETOILE','OLIVE','CERISE','FORET','JARDIN','NUAGE','PERLE','TILLEUL','MIMOSA','LILAS','CIGALE','COQUELICOT','MOUETTE'];
 const genCode = () => WORDS[Math.floor(Math.random() * WORDS.length)] + String(Math.floor(10 + Math.random() * 90));
 if (location.search) history.replaceState(null, '', location.pathname);
@@ -194,8 +197,9 @@ function treeHTML() {
 }
 function pcHTML(m) {
   const i = info(m.id), ps = [m.parent1_id, m.parent2_id].filter(x => x && by(x));
-  return `<button class="pc ${sel === m.id ? 'sel' : ''}" data-id="${esc(m.id)}"><b>${esc(m.name)}</b>
+  return `<button class="pc ${sel === m.id ? 'sel' : ''} ${i.other_families ? 'linked' : ''}" data-id="${esc(m.id)}"><b>${esc(m.name)}</b>
     <small>${ps.length ? 'enfant de ' + ps.map(x => esc(nameOf(x))).join(' et ') : (m.born_year ? 'née en '.replace('née', m.gender === 'f' ? 'née' : 'né') + m.born_year : '&nbsp;')}</small>
+    ${i.other_families ? `<span class="multi" title="${esc((i.other_names || []).join(', ') || 'Aussi dans une autre famille')}">+${i.other_families} famille${i.other_families > 1 ? 's' : ''}</span>` : ''}
     ${i.code ? `<span class="cd">${esc(i.code.toUpperCase())}</span><div class="bar"><i style="width:${Math.min(100, i.answered / 90 * 100)}%"></i></div><small>${i.started_on ? `jour ${i.today} · ${i.answered} réponse${i.answered > 1 ? 's' : ''}` : 'pas encore commencé'}</small>` : '<small>sans code</small>'}</button>`;
 }
 
@@ -220,6 +224,7 @@ function formHTML() {
     ${m && i.answered ? `<a class="btn ghost" href="livre?p=${esc(m.id)}">Son livre en PDF</a>` : ''}
     ${m ? `<button class="btn ghost" id="newP">+ Nouvelle personne</button><button class="link" id="delP" style="color:var(--err);margin-inline-start:auto">Retirer de l'arbre</button>` : ''}
   </div>
+  ${m && i.other_families ? `<p class="hint" style="margin:12px 0 0"><b>Aussi dans :</b> ${esc((i.other_names || []).join(', ') || 'une autre famille')}. Même code = même personne : ses réponses sur sa vie sont partagées, et elle reçoit une question « famille » pour chaque famille.</p>` : ''}
   <p class="msg" id="fmsg"></p>
   ${invite ? `<h3 style="margin:22px 0 6px;font-size:20px">Invitation à envoyer</h3><div class="invite">${esc(invite)}</div><div class="acts"><button class="btn small" id="cpInv">Copier l'invitation</button><button class="btn small ghost" id="cpLink">Copier le lien seul</button></div>` : ''}`;
 }
@@ -237,11 +242,19 @@ function rebindForm() {
     if (!f.name.trim()) { msg.className = 'msg err'; msg.textContent = 'Écris un prénom.'; return; }
     if (f.born && !/^\d{4}$/.test(f.born)) { msg.className = 'msg err'; msg.textContent = 'L\'année doit avoir 4 chiffres.'; return; }
     try {
-      A = await rpc('rmth_admin_save_member', { p_key: key, p_id: sel, p_name: f.name, p_gender: f.gender, p_born: f.born ? +f.born : null, p_parent1: f.p1 || null, p_parent2: f.p2 || null, p_partner: f.partner || null, p_code: f.code });
+      A = await rpc('rmth_admin_save_member', { p_key: key, p_id: sel, p_name: f.name, p_gender: f.gender, p_born: f.born ? +f.born : null, p_parent1: f.p1 || null, p_parent2: f.p2 || null, p_partner: f.partner || null, p_code: f.code, p_link: !!linkOk });
+      linkOk = false;
       toast(sel ? 'Modifié' : f.name + ' ajouté' + (f.gender === 'f' ? 'e' : '') + ' à l\'arbre');
       if (!sel) { const added = M().find(x => x.name === f.name.trim()); sel = added ? added.id : null; }
       form = null; render(); document.getElementById('formCard').scrollIntoView({ behavior: 'smooth' });
-    } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+    } catch (e) {
+      if (e.message.startsWith('LIEN:')) {
+        msg.className = 'msg'; msg.innerHTML = `<span class="linkq">Ce code est déjà celui de <b>${esc(e.message.slice(5))}</b>.<br>C'est la même personne ? Ses réponses sur sa vie seront partagées entre les familles.</span>
+          <span class="acts" style="justify-content:center"><button class="btn small" id="linkYes">Oui, c'est la même personne</button><button class="btn small ghost" id="linkNo">Non, autre code</button></span>`;
+        document.getElementById('linkYes').onclick = () => { linkOk = true; document.getElementById('saveP').click(); };
+        document.getElementById('linkNo').onclick = () => { document.getElementById('fCode').value = genCode(); msg.textContent = ''; };
+      } else { msg.className = 'msg err'; msg.textContent = e.message; }
+    }
   };
   document.getElementById('newP')?.addEventListener('click', () => { sel = null; form = null; render(); });
   document.getElementById('delP')?.addEventListener('click', async e => {
@@ -261,7 +274,7 @@ function bind() {
   document.getElementById('logout').onclick = () => { store.del('rmth-admin'); store.del('rmth-master'); location.reload(); };
 }
 function renderFeed() {
-  const list = A.feed.filter(a => (a.text || a.media.length) && (who === 'all' || a.person_id === who || a.about_id === who));
+  const list = A.feed.filter(a => (a.text || a.media.length) && (who === 'all' || a.author_id === who || a.about_id === who));
   const fd = document.getElementById('feed'); fd.innerHTML = feedHTML(list, nameOf); hydrateMedia(fd, key);
 }
 }
